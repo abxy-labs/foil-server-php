@@ -15,8 +15,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.1"
           tools: composer:v2
@@ -26,7 +26,7 @@ jobs:
   spec-sync:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Check synced spec
         run: bash ./scripts/check-spec-sync.sh
 
@@ -40,8 +40,8 @@ jobs:
       FOIL_SMOKE_ORGANIZATION_ID: ${{ secrets.FOIL_SMOKE_ORGANIZATION_ID }}
       FOIL_SMOKE_BASE_URL: ${{ secrets.FOIL_SMOKE_BASE_URL }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: "8.1"
           tools: composer:v2
