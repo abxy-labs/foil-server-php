@@ -52,6 +52,29 @@ $client->sessions()->clearClientSession('sid_0123456789abcdefghjkmnpqrs');
 echo $session->decision['automation_status'] . ' ' . ($session->highlights[0]['summary'] ?? '') . PHP_EOL;
 ```
 
+### Evaluate a session
+
+Call `evaluate` from your server after your page or app sends you the Foil session ID. The server waits up to `timeoutMs` milliseconds (default 5000, at most 15000) for the result. Set `waitFor: 'fingerprint'` to return as soon as the visitor fingerprint is known, or leave the default `verdict` to wait for the decision. You can save your client identifiers in the same call.
+
+```php
+<?php
+
+$evaluation = $client->sessions()->evaluate(
+    'sid_0123456789abcdefghjkmnpqrs',
+    waitFor: 'verdict',
+    timeoutMs: 5000,
+    clientUserId: 'user_123',
+);
+
+if ($evaluation->status === 'pending') {
+    // The wait ended before the result was ready. Call evaluate again to keep waiting.
+} else {
+    echo $evaluation->decision?->automation->verdict . ' ' . $evaluation->decision?->anomaly->level . PHP_EOL;
+}
+```
+
+The SDK extends the HTTP timeout of this call to at least `timeoutMs` plus 5 seconds, so the request does not time out before the server finishes waiting. This works with the default Guzzle client and with a Guzzle client you pass in. If you pass another PSR-18 client, set its timeout above `timeoutMs` plus 5 seconds yourself. The SDK does not retry `evaluate`. When it throws a `FoilApiError` with status 429 or 503, wait a few seconds before you call again. A 429 means the client identifiers in that request were not saved.
+
 ### Sealed token verification
 
 ```php

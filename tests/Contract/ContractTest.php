@@ -62,6 +62,7 @@ final class ContractTest extends TestCase
                 '/v1/organizations/{organizationId}/webhooks/endpoints/{endpointId}/test',
                 '/v1/sessions',
                 '/v1/sessions/{sessionId}',
+                '/v1/sessions/{sessionId}/evaluate',
             ],
             $paths,
         );
@@ -81,6 +82,8 @@ final class ContractTest extends TestCase
         $fixtures = [
             'api/sessions/list.json',
             'api/sessions/detail.json',
+            'api/sessions/evaluate-ready.json',
+            'api/sessions/evaluate-pending.json',
             'api/fingerprints/list.json',
             'api/fingerprints/detail.json',
             'api/organizations/organization.json',
@@ -210,6 +213,8 @@ final class ContractTest extends TestCase
         self::assertSame(['Sessions'], $paths['/v1/sessions']['get']['tags']);
         self::assertSame('updateSession', $paths['/v1/sessions/{sessionId}']['patch']['operationId']);
         self::assertSame(['Sessions'], $paths['/v1/sessions/{sessionId}']['patch']['tags']);
+        self::assertSame('evaluateSession', $paths['/v1/sessions/{sessionId}/evaluate']['post']['operationId']);
+        self::assertSame(['Sessions'], $paths['/v1/sessions/{sessionId}/evaluate']['post']['tags']);
         self::assertSame('getVisitorFingerprint', $paths['/v1/fingerprints/{visitorId}']['get']['operationId']);
         self::assertSame(['Visitor fingerprints'], $paths['/v1/fingerprints/{visitorId}']['get']['tags']);
         self::assertSame('updateOrganization', $paths['/v1/organizations/{organizationId}']['patch']['operationId']);
