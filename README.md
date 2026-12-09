@@ -50,7 +50,36 @@ $client->sessions()->attachClientSession('sid_0123456789abcdefghjkmnpqrs', 'sess
 $client->sessions()->clearClientSession('sid_0123456789abcdefghjkmnpqrs');
 
 echo $session->decision['automation_status'] . ' ' . ($session->highlights[0]['summary'] ?? '') . PHP_EOL;
+
+// Automation and anomaly scores are null, or missing, on decisions without them.
+$automation = $session->decision['automation'] ?? null; // ['verdict' => 'bot', 'score' => 94]
+$anomaly = $session->decision['anomaly'] ?? null; // ['level' => 'elevated', 'score' => 71, 'device' => [...], 'network' => [...]]
 ```
+
+Every decision can carry `automation` and `anomaly` scores: the session's `decision` and each of its `previous_decisions`, a listed session's `latest_decision`, the decisions in a fingerprint's `activity`, the sealed token's `decision`, and the `session.result.persisted` webhook's `decision`. Each is null or missing when Foil stored no score for that decision, so read them with `?? null`. The anomaly `reasons` lists appear only on the session's current `decision` and on `evaluate`.
+
+### Evaluate a session
+
+Call `evaluate` from your server after your page or app sends you the Foil session ID. The server waits up to `timeoutMs` milliseconds (default 5000, at most 15000) for the result. Set `waitFor: 'fingerprint'` to return as soon as the visitor fingerprint is known, or leave the default `verdict` to wait for the decision. You can save your client identifiers in the same call.
+
+```php
+<?php
+
+$evaluation = $client->sessions()->evaluate(
+    'sid_0123456789abcdefghjkmnpqrs',
+    waitFor: 'verdict',
+    timeoutMs: 5000,
+    clientUserId: 'user_123',
+);
+
+if ($evaluation->status === 'pending') {
+    // The wait ended before the result was ready. Call evaluate again to keep waiting.
+} else {
+    echo $evaluation->decision?->automation->verdict . ' ' . $evaluation->decision?->anomaly->level . PHP_EOL;
+}
+```
+
+The SDK extends the HTTP timeout of this call to at least `timeoutMs` plus 5 seconds, so the request does not time out before the server finishes waiting. This works with the default Guzzle client and with a Guzzle client you pass in. If you pass another PSR-18 client, set its timeout above `timeoutMs` plus 5 seconds yourself. The SDK does not retry `evaluate`. When it throws a `FoilApiError` with status 429 or 503, wait `$error->retry_after` seconds before you call again, or a few seconds when it is null. A 429 means the client identifiers in that request were not saved.
 
 ### Sealed token verification
 
@@ -67,6 +96,7 @@ if (!$result->ok) {
 }
 
 echo $result->data?->decision['verdict'] . ' ' . $result->data?->decision['risk_score'];
+echo ($result->data?->decision['automation']['score'] ?? 'no automation score') . PHP_EOL;
 ```
 
 ### Pagination
@@ -169,9 +199,25 @@ try {
     $client->sessions()->list(limit: 999);
 } catch (FoilApiError $error) {
     error_log($error->status . ' ' . $error->code . ' ' . $error->getMessage());
+    $retryAfterSeconds = $error->retry_after; // null when the response had no Retry-After header
 }
 ```
+
+`retry_after` holds the response's `Retry-After` header in seconds. It is null when the response has no such header or the header is not a whole number of seconds.
 
 ## Support
 
 If you need help integrating Foil, start with [usefoil.com/docs](https://usefoil.com/docs).
+
+### Feedback
+
+Use a secret key with `feedback:write` to submit and retract feedback or `feedback:read` to list and retrieve it.
+
+```php
+$item = ['target' => ['session_id' => $sessionId], 'label' => ['name' => 'reviewed'], 'external_id' => 'review-42'];
+$feedback = $client->feedback()->create($item);
+$page = $client->feedback()->list(sessionId: $sessionId);
+$client->feedback()->retract($feedback->id);
+```
+
+Use `$client->feedback()->batches()` to create, append to, list, get, or retract a batch. Each create or append accepts up to 10,000 items and 4 MiB. Supply an external ID per item when an append may be retried.

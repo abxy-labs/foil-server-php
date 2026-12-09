@@ -5,17 +5,57 @@ declare(strict_types=1);
 namespace Foil\Server\Tests\Unit;
 
 use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7\Response;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Foil\Server\Client;
 use Foil\Server\Exception\FoilApiError;
 use Foil\Server\Exception\FoilConfigurationError;
+use Foil\Server\Http\HttpClient;
 use Foil\Server\Tests\Support\FixtureLoader;
 use Foil\Server\Tests\Support\JsonResponse;
 use Foil\Server\Tests\Support\TestHttpClient;
 
 final class ClientTest extends TestCase
 {
+    public function testFeedbackItemsAndBatches(): void
+    {
+        $expected = [
+            ['POST', '/v1/feedback', 'item'],
+            ['GET', '/v1/feedback?include_retracted=true', 'items'],
+            ['GET', '/v1/feedback/test%2Fid', 'item'],
+            ['DELETE', '/v1/feedback/test%2Fid', 'item-retracted'],
+            ['POST', '/v1/feedback/batches', 'batch'],
+            ['POST', '/v1/feedback/batches/test%2Fid/items', 'batch'],
+            ['GET', '/v1/feedback/batches?limit=1', 'batches'],
+            ['GET', '/v1/feedback/batches/test%2Fid', 'batch'],
+            ['DELETE', '/v1/feedback/batches/test%2Fid', 'batch-retracted'],
+        ];
+        $item = ['target' => ['session_id' => 's'], 'label' => ['name' => 'reviewed']];
+        $transport = new TestHttpClient(static function (RequestInterface $request) use (&$expected, $item) {
+            [$method, $path, $fixture] = array_shift($expected);
+            self::assertSame($method, $request->getMethod());
+            self::assertSame($path, $request->getRequestTarget());
+            if ($method === 'POST') {
+                self::assertSame($fixture === 'item' ? $item : ['items' => [$item]], json_decode((string) $request->getBody(), true));
+            }
+            return JsonResponse::create(FixtureLoader::load("api/feedback/{$fixture}.json"));
+        });
+        $factory = new Psr17Factory();
+        $feedback = (new Client(secretKey: 'sk_test', httpClient: $transport, requestFactory: $factory, streamFactory: $factory))->feedback();
+        self::assertSame('feedback', $feedback->create($item)->object);
+        self::assertCount(1, $feedback->list(includeRetracted: true)->items);
+        $feedback->get('test/id');
+        self::assertNotNull($feedback->retract('test/id')->retracted_at);
+        $feedback->batches()->create(['items' => [$item]]);
+        $feedback->batches()->append('test/id', ['items' => [$item]]);
+        self::assertFalse($feedback->batches()->list(limit: 1)->has_more);
+        $feedback->batches()->get('test/id');
+        self::assertSame(0, $feedback->batches()->retract('test/id')->active_item_count);
+        self::assertSame([], $expected);
+    }
+
     public function testUsesEnvSecretKeyByDefault(): void
     {
         $original = getenv('FOIL_SECRET_KEY');
@@ -509,5 +549,65 @@ final class ClientTest extends TestCase
             self::assertSame($fixture['error']['details']['fields'], $error->field_errors);
             self::assertSame($fixture['error']['docs_url'] ?? null, $error->docs_url);
         }
+    }
+
+    public function testRateLimitedErrorExposesRetryAfterSeconds(): void
+    {
+        $fixture = FixtureLoader::load('errors/rate-limited.json');
+
+        $error = $this->apiErrorFor(JsonResponse::create($fixture, 429, ['Retry-After' => '2']));
+        self::assertSame(429, $error->status);
+        self::assertSame(2, $error->retry_after);
+
+        $error = $this->apiErrorFor(JsonResponse::create($fixture, 429));
+        self::assertSame(429, $error->status);
+        self::assertNull($error->retry_after);
+    }
+
+    public function testRetryAfterIsReadFromErrorsWithoutAFoilErrorBody(): void
+    {
+        $error = $this->apiErrorFor(new Response(503, ['Retry-After' => '7'], 'Service Unavailable'));
+        self::assertSame(503, $error->status);
+        self::assertSame('request.failed', $error->code);
+        self::assertSame(7, $error->retry_after);
+
+        $error = $this->apiErrorFor(new Response(503, [], 'Service Unavailable'));
+        self::assertNull($error->retry_after);
+    }
+
+    public function testRetryAfterIsNullUnlessTheHeaderIsANonNegativeInteger(): void
+    {
+        self::assertSame(0, HttpClient::retryAfterSeconds('0'));
+        self::assertSame(2, HttpClient::retryAfterSeconds('2'));
+        self::assertSame(2, HttpClient::retryAfterSeconds(' 2 '));
+        self::assertSame(30, HttpClient::retryAfterSeconds('030'));
+        self::assertNull(HttpClient::retryAfterSeconds(''));
+        self::assertNull(HttpClient::retryAfterSeconds('-1'));
+        self::assertNull(HttpClient::retryAfterSeconds('+2'));
+        self::assertNull(HttpClient::retryAfterSeconds('1.5'));
+        self::assertNull(HttpClient::retryAfterSeconds('2, 3'));
+        self::assertNull(HttpClient::retryAfterSeconds('Wed, 21 Oct 2026 07:28:00 GMT'));
+        self::assertNull(HttpClient::retryAfterSeconds('99999999999999999999999'));
+
+        self::assertNull((new FoilApiError(429, 'rate_limit.exceeded', 'Too many requests.'))->retry_after);
+    }
+
+    private function apiErrorFor(ResponseInterface $response): FoilApiError
+    {
+        $factory = new Psr17Factory();
+        $client = new Client(
+            secretKey: 'sk_live_test',
+            httpClient: new TestHttpClient(static fn (RequestInterface $request) => $response),
+            requestFactory: $factory,
+            streamFactory: $factory,
+        );
+
+        try {
+            $client->sessions()->list();
+        } catch (FoilApiError $error) {
+            return $error;
+        }
+
+        self::fail('Expected FoilApiError to be thrown.');
     }
 }

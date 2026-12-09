@@ -97,6 +97,43 @@ final class SealedTokenTest extends TestCase
         }
     }
 
+    public function testBotVectorDecisionCarriesAutomationAndAnomalyScores(): void
+    {
+        $fixture = FixtureLoader::load('sealed-token/vector.v2.bot.json');
+        $verified = SealedToken::verify($fixture['token'], $fixture['secretKeys'][0]);
+
+        self::assertSame(['verdict' => 'bot', 'score' => 97], $verified->decision['automation']);
+        self::assertSame(
+            [
+                'level' => 'elevated',
+                'score' => 72,
+                'device' => ['level' => 'elevated', 'score' => 72],
+                'network' => ['level' => 'notice', 'score' => 31],
+            ],
+            $verified->decision['anomaly'],
+        );
+        self::assertSame($fixture['payload']['decision'], $verified->decision);
+    }
+
+    public function testDecisionAcceptsAbsentAndNullScores(): void
+    {
+        $payload = FixtureLoader::load('sealed-token/vector.v2.bot.json')['payload'];
+        unset($payload['decision']['automation'], $payload['decision']['anomaly']);
+
+        $absent = SealedToken::verify(self::sealLegacyToken($payload, self::CAP_TEST_SECRET), self::CAP_TEST_SECRET);
+        self::assertArrayNotHasKey('automation', $absent->decision);
+        self::assertArrayNotHasKey('anomaly', $absent->decision);
+        self::assertSame($payload, $absent->toArray());
+
+        $payload['decision']['automation'] = null;
+        $payload['decision']['anomaly'] = null;
+        $null = SealedToken::verify(self::sealLegacyToken($payload, self::CAP_TEST_SECRET), self::CAP_TEST_SECRET);
+        self::assertArrayHasKey('automation', $null->decision);
+        self::assertNull($null->decision['automation']);
+        self::assertNull($null->decision['anomaly']);
+        self::assertSame($payload, $null->toArray());
+    }
+
     public function testInvalidTokenReturnsFailureResult(): void
     {
         $fixture = FixtureLoader::load('sealed-token/invalid.json');
