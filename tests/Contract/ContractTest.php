@@ -47,6 +47,11 @@ final class ContractTest extends TestCase
 
         self::assertSame(
             [
+                '/v1/feedback',
+                '/v1/feedback/batches',
+                '/v1/feedback/batches/{batchId}',
+                '/v1/feedback/batches/{batchId}/items',
+                '/v1/feedback/{feedbackId}',
                 '/v1/fingerprints',
                 '/v1/fingerprints/{visitorId}',
                 '/v1/organizations',
@@ -62,6 +67,7 @@ final class ContractTest extends TestCase
                 '/v1/organizations/{organizationId}/webhooks/endpoints/{endpointId}/test',
                 '/v1/sessions',
                 '/v1/sessions/{sessionId}',
+                '/v1/sessions/{sessionId}/evaluate',
             ],
             $paths,
         );
@@ -81,6 +87,8 @@ final class ContractTest extends TestCase
         $fixtures = [
             'api/sessions/list.json',
             'api/sessions/detail.json',
+            'api/sessions/evaluate-ready.json',
+            'api/sessions/evaluate-pending.json',
             'api/fingerprints/list.json',
             'api/fingerprints/detail.json',
             'api/organizations/organization.json',
@@ -193,6 +201,40 @@ final class ContractTest extends TestCase
         self::assertArrayNotHasKey('CollectBatchResponse', $schemas);
     }
 
+    public function testDecisionsCarryNullableAutomationAndAnomalyScores(): void
+    {
+        $schemas = $this->readSpec()['components']['schemas'];
+        $decisions = [
+            'Decision' => $schemas['Decision'],
+            'SessionDetailDecision' => $schemas['SessionDetailDecision'],
+            'SessionResultPersistedPayload.decision' => $schemas['SessionResultPersistedPayload']['properties']['decision'],
+        ];
+
+        foreach ($decisions as $name => $schema) {
+            foreach (['automation' => 'AutomationScore', 'anomaly' => 'AnomalyScore'] as $field => $ref) {
+                self::assertSame(
+                    [['$ref' => '#/components/schemas/' . $ref], ['type' => 'null']],
+                    $this->withoutExamples($schema['properties'][$field]['anyOf']),
+                    $name . '.' . $field,
+                );
+                self::assertNotContains($field, $schema['required'] ?? [], $name . '.' . $field);
+            }
+        }
+
+        self::assertSame(
+            '#/components/schemas/SessionDetailDecision',
+            $schemas['SessionDetail']['properties']['decision']['$ref'],
+        );
+        self::assertSame(
+            '#/components/schemas/SessionDetailDecision',
+            $schemas['SessionDetail']['properties']['previous_decisions']['items']['$ref'],
+        );
+        self::assertSame(
+            '#/components/schemas/Decision',
+            $schemas['SessionSummary']['properties']['latest_decision']['$ref'],
+        );
+    }
+
     public function testListSessionsAcceptsClientIdFilters(): void
     {
         $parameters = array_column($this->readSpec()['paths']['/v1/sessions']['get']['parameters'], 'name');
@@ -210,6 +252,8 @@ final class ContractTest extends TestCase
         self::assertSame(['Sessions'], $paths['/v1/sessions']['get']['tags']);
         self::assertSame('updateSession', $paths['/v1/sessions/{sessionId}']['patch']['operationId']);
         self::assertSame(['Sessions'], $paths['/v1/sessions/{sessionId}']['patch']['tags']);
+        self::assertSame('evaluateSession', $paths['/v1/sessions/{sessionId}/evaluate']['post']['operationId']);
+        self::assertSame(['Sessions'], $paths['/v1/sessions/{sessionId}/evaluate']['post']['tags']);
         self::assertSame('getVisitorFingerprint', $paths['/v1/fingerprints/{visitorId}']['get']['operationId']);
         self::assertSame(['Visitor fingerprints'], $paths['/v1/fingerprints/{visitorId}']['get']['tags']);
         self::assertSame('updateOrganization', $paths['/v1/organizations/{organizationId}']['patch']['operationId']);

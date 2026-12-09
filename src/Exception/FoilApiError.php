@@ -9,7 +9,9 @@ use RuntimeException;
 final class FoilApiError extends RuntimeException
 {
     /**
-     * @param array<int, array<string, mixed>> $fieldErrors
+     * @param array<int, array<string, mixed>> $field_errors
+     * @param int|null $retry_after Seconds from the response's `Retry-After` header, or null when the header is
+     *     absent or not a non-negative integer.
      */
     public function __construct(
         public readonly int $status,
@@ -19,6 +21,7 @@ final class FoilApiError extends RuntimeException
         public readonly array $field_errors = [],
         public readonly ?string $docs_url = null,
         public readonly mixed $body = null,
+        public readonly ?int $retry_after = null,
     ) {
         parent::__construct($message);
     }

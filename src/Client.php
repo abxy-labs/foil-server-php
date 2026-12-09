@@ -12,6 +12,7 @@ use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Client\ClientInterface as PsrHttpClientInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
+use Foil\Server\Api\FeedbackApi;
 use Foil\Server\Api\FingerprintsApi;
 use Foil\Server\Api\SessionsApi;
 use Foil\Server\Api\OrganizationsApi;
@@ -23,6 +24,7 @@ final class Client
 {
     private const DEFAULT_BASE_URL = 'https://api.usefoil.com';
 
+    private FeedbackApi $feedback;
     private SessionsApi $sessions;
     private FingerprintsApi $fingerprints;
     private OrganizationsApi $organizations;
@@ -59,10 +61,16 @@ final class Client
             $userAgent,
         );
 
+        $this->feedback = new FeedbackApi($transport);
         $this->sessions = new SessionsApi($transport);
         $this->fingerprints = new FingerprintsApi($transport);
         $this->organizations = new OrganizationsApi($transport);
         $this->webhooks = new WebhooksApi($transport);
+    }
+
+    public function feedback(): FeedbackApi
+    {
+        return $this->feedback;
     }
 
     public function sessions(): SessionsApi

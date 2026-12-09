@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace Foil\Server\Http;
 
+use GuzzleHttp\ClientInterface as GuzzleClientInterface;
+use GuzzleHttp\RequestOptions;
 use JsonException;
 use Psr\Http\Client\ClientInterface as PsrHttpClientInterface;
+use Psr\Http\Message\RequestInterface;
+use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\RequestFactoryInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Foil\Server\Exception\FoilApiError;
@@ -26,15 +30,18 @@ final class HttpClient
 
     /**
      * @param array<string, scalar|null> $query
-     * @param array<string, mixed>|null $body
+     * @param array<string, mixed>|\stdClass|null $body Pass a \stdClass to send an empty JSON object.
+     * @param float|null $minimumTimeoutSeconds Extends the configured HTTP timeout to at least this many
+     *     seconds for this request only. Applies when the transport is a Guzzle client.
      * @return array<string, mixed>
      */
     public function requestJson(
         string $method,
         string $path,
         array $query = [],
-        ?array $body = null,
+        array|\stdClass|null $body = null,
         bool $expectContent = true,
+        ?float $minimumTimeoutSeconds = null,
     ): array {
         $request = $this->requestFactory->createRequest($method, $this->buildUrl($path, $query))
             ->withHeader('Accept', 'application/json')
@@ -57,13 +64,14 @@ final class HttpClient
                 ->withBody($this->streamFactory->createStream(json_encode($body, JSON_THROW_ON_ERROR)));
         }
 
-        $response = $this->httpClient->sendRequest($request);
+        $response = $this->send($request, $minimumTimeoutSeconds);
         $status = $response->getStatusCode();
         $requestId = $response->getHeaderLine('x-request-id');
         $payloadText = (string) $response->getBody();
 
         if ($status >= 400) {
             $payload = $this->decodeJsonSafely($payloadText);
+            $retryAfter = self::retryAfterSeconds($response->getHeaderLine('Retry-After'));
 
             if (is_array($payload) && isset($payload['error']) && is_array($payload['error'])) {
                 $error = $payload['error'];
@@ -78,6 +86,7 @@ final class HttpClient
                     $fieldErrors,
                     isset($error['docs_url']) ? (string) $error['docs_url'] : null,
                     $payload,
+                    $retryAfter,
                 );
             }
 
@@ -89,6 +98,7 @@ final class HttpClient
                 [],
                 null,
                 $payload,
+                $retryAfter,
             );
         }
 
@@ -123,6 +133,62 @@ final class HttpClient
         }
 
         return $payload;
+    }
+
+    /**
+     * Returns the per-request timeout that lets a request run for at least $minimumSeconds, or null to keep the
+     * client's own timeout. A null, zero or negative configured timeout means no limit, which already suffices.
+     *
+     * @internal
+     */
+    public static function extendedTimeoutSeconds(mixed $configuredSeconds, float $minimumSeconds): ?float
+    {
+        if (!is_numeric($configuredSeconds) || (float) $configuredSeconds <= 0) {
+            return null;
+        }
+
+        return max((float) $configuredSeconds, $minimumSeconds);
+    }
+
+    /**
+     * Parses a `Retry-After` header given in seconds. Returns null when the header is absent, an HTTP date, or
+     * anything other than a non-negative integer.
+     *
+     * @internal
+     */
+    public static function retryAfterSeconds(string $headerValue): ?int
+    {
+        $value = trim($headerValue);
+        if (preg_match('/^\d+$/', $value) !== 1) {
+            return null;
+        }
+
+        // FILTER_VALIDATE_INT rejects leading zeros and values past PHP_INT_MAX.
+        $seconds = filter_var(ltrim($value, '0') ?: '0', FILTER_VALIDATE_INT);
+
+        return $seconds === false ? null : $seconds;
+    }
+
+    private function send(RequestInterface $request, ?float $minimumTimeoutSeconds): ResponseInterface
+    {
+        if ($minimumTimeoutSeconds === null || !$this->httpClient instanceof GuzzleClientInterface) {
+            return $this->httpClient->sendRequest($request);
+        }
+
+        $timeout = self::extendedTimeoutSeconds(
+            $this->httpClient->getConfig(RequestOptions::TIMEOUT),
+            $minimumTimeoutSeconds,
+        );
+        if ($timeout === null) {
+            return $this->httpClient->sendRequest($request);
+        }
+
+        // Same options Guzzle's PSR-18 sendRequest() uses, plus the extended timeout.
+        return $this->httpClient->send($request, [
+            RequestOptions::ALLOW_REDIRECTS => false,
+            RequestOptions::HTTP_ERRORS => false,
+            RequestOptions::TIMEOUT => $timeout,
+        ]);
     }
 
     /**
