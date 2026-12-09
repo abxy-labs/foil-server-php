@@ -230,7 +230,7 @@ final class SessionsEvaluateTest extends TestCase
         $client->sessions()->evaluate(self::SESSION_ID, timeoutMs: 0);
         $client->sessions()->get(self::SESSION_ID);
 
-        self::assertSame([10.0, 20.0, 5.0, 3], $timeouts);
+        self::assertSame([15.0, 25.0, 10.0, 3], $timeouts);
     }
 
     public function testKeepsALongerConfiguredGuzzleTimeout(): void

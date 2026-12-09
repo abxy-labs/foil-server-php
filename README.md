@@ -79,7 +79,7 @@ if ($evaluation->status === 'pending') {
 }
 ```
 
-The SDK extends the HTTP timeout of this call to at least `timeoutMs` plus 5 seconds, so the request does not time out before the server finishes waiting. This works with the default Guzzle client and with a Guzzle client you pass in. If you pass another PSR-18 client, set its timeout above `timeoutMs` plus 5 seconds yourself. The SDK does not retry `evaluate`. When it throws a `FoilApiError` with status 429 or 503, wait `$error->retry_after` seconds before you call again, or a few seconds when it is null. A 429 means the client identifiers in that request were not saved.
+The SDK extends the HTTP timeout of this call to at least `timeoutMs` plus 10 seconds, so the request does not time out before the server finishes waiting. This works with the default Guzzle client and with a Guzzle client you pass in. If you pass another PSR-18 client, set its timeout above `timeoutMs` plus 10 seconds yourself. The SDK does not retry `evaluate`. When it throws a `FoilApiError` with status 429 or 503, wait `$error->retry_after` seconds before you call again, or a few seconds when it is null. A 429 means the client identifiers in that request were not saved.
 
 ### Sealed token verification
 

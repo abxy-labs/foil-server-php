@@ -14,7 +14,7 @@ use Foil\Server\Result\ListResult;
 final class SessionsApi
 {
     private const EVALUATE_DEFAULT_TIMEOUT_MS = 5000;
-    private const EVALUATE_TIMEOUT_MARGIN_MS = 5000;
+    private const EVALUATE_TIMEOUT_MARGIN_MS = 10000;
 
     public function __construct(private readonly HttpClient $http) {}
 
@@ -64,7 +64,7 @@ final class SessionsApi
      *
      * Client identifiers you pass are saved before the wait starts. Omitted identifiers are left unchanged;
      * use the clearClient* methods to clear one. The HTTP timeout of this request is extended to at least
-     * the server wait plus 5 seconds when the transport is a Guzzle client. The call is never retried.
+     * the server wait plus 10 seconds when the transport is a Guzzle client. The call is never retried.
      *
      * @param string|null $waitFor `verdict` (server default) or `fingerprint`.
      * @param int|null $timeoutMs How long the server waits, from 0 to 15000 milliseconds (server default 5000).
