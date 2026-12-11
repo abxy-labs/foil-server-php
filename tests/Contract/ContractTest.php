@@ -86,7 +86,9 @@ final class ContractTest extends TestCase
     {
         $fixtures = [
             'api/sessions/list.json',
+            'api/sessions/list-split-only.json',
             'api/sessions/detail.json',
+            'api/sessions/detail-split-only.json',
             'api/sessions/evaluate-ready.json',
             'api/sessions/evaluate-pending.json',
             'api/fingerprints/list.json',
@@ -233,6 +235,26 @@ final class ContractTest extends TestCase
             '#/components/schemas/Decision',
             $schemas['SessionSummary']['properties']['latest_decision']['$ref'],
         );
+    }
+
+    public function testLegacyDecisionFieldsAreOptionalAndDeprecated(): void
+    {
+        $schemas = $this->readSpec()['components']['schemas'];
+        $legacy = [
+            'Decision' => [$schemas['Decision'], ['verdict', 'risk_score', 'manipulation']],
+            'SessionDetailDecision' => [$schemas['SessionDetailDecision'], ['automation_status', 'risk_score']],
+            'SessionResultPersistedPayload.decision' => [
+                $schemas['SessionResultPersistedPayload']['properties']['decision'],
+                ['verdict', 'risk_score', 'score', 'manipulation'],
+            ],
+        ];
+
+        foreach ($legacy as $name => [$schema, $fields]) {
+            foreach ($fields as $field) {
+                self::assertNotContains($field, $schema['required'] ?? [], $name . '.' . $field);
+                self::assertTrue($schema['properties'][$field]['deprecated'] ?? false, $name . '.' . $field);
+            }
+        }
     }
 
     public function testListSessionsAcceptsClientIdFilters(): void

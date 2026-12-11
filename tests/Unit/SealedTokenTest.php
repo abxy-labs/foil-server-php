@@ -134,6 +134,20 @@ final class SealedTokenTest extends TestCase
         self::assertSame($payload, $null->toArray());
     }
 
+    public function testSplitOnlyDecisionOmitsLegacyFields(): void
+    {
+        $payload = FixtureLoader::load('sealed-token/vector.v2.bot.json')['payload'];
+        unset($payload['decision']['verdict'], $payload['decision']['risk_score'], $payload['decision']['manipulation']);
+
+        $verified = SealedToken::verify(self::sealLegacyToken($payload, self::CAP_TEST_SECRET), self::CAP_TEST_SECRET);
+        foreach (['verdict', 'risk_score', 'manipulation'] as $field) {
+            self::assertArrayNotHasKey($field, $verified->decision);
+        }
+        self::assertSame(['verdict' => 'bot', 'score' => 97], $verified->decision['automation']);
+        self::assertSame('elevated', $verified->decision['anomaly']['level']);
+        self::assertSame($payload, $verified->toArray());
+    }
+
     public function testInvalidTokenReturnsFailureResult(): void
     {
         $fixture = FixtureLoader::load('sealed-token/invalid.json');

@@ -49,7 +49,7 @@ $client->sessions()->clearClientApplication('sid_0123456789abcdefghjkmnpqrs');
 $client->sessions()->attachClientSession('sid_0123456789abcdefghjkmnpqrs', 'sess_123');
 $client->sessions()->clearClientSession('sid_0123456789abcdefghjkmnpqrs');
 
-echo $session->decision['automation_status'] . ' ' . ($session->highlights[0]['summary'] ?? '') . PHP_EOL;
+echo ($session->decision['automation']['verdict'] ?? '') . ' ' . ($session->highlights[0]['summary'] ?? '') . PHP_EOL;
 
 // Automation and anomaly scores are null, or missing, on decisions without them.
 $automation = $session->decision['automation'] ?? null; // ['verdict' => 'bot', 'score' => 94]
@@ -57,6 +57,8 @@ $anomaly = $session->decision['anomaly'] ?? null; // ['level' => 'elevated', 'sc
 ```
 
 Every decision can carry `automation` and `anomaly` scores: the session's `decision` and each of its `previous_decisions`, a listed session's `latest_decision`, the decisions in a fingerprint's `activity`, the sealed token's `decision`, and the `session.result.persisted` webhook's `decision`. Each is null or missing when Foil stored no score for that decision, so read them with `?? null`. The anomaly `reasons` lists appear only on the session's current `decision` and on `evaluate`.
+
+The legacy decision fields are deprecated: `verdict`, `risk_score` and `manipulation`, the webhook decision's `score`, and `automation_status` and `risk_score` on session detail decisions. Foil leaves them out for organizations that receive only the automation and anomaly scores, which includes every organization created after this change. If you still read them, use `?? null`, and move to `automation` and `anomaly`.
 
 ### Evaluate a session
 
@@ -95,8 +97,8 @@ if (!$result->ok) {
     return;
 }
 
-echo $result->data?->decision['verdict'] . ' ' . $result->data?->decision['risk_score'];
-echo ($result->data?->decision['automation']['score'] ?? 'no automation score') . PHP_EOL;
+echo ($result->data?->decision['automation']['verdict'] ?? 'no automation score') . PHP_EOL;
+echo ($result->data?->decision['anomaly']['level'] ?? 'no anomaly score') . PHP_EOL;
 ```
 
 ### Pagination
@@ -105,7 +107,7 @@ echo ($result->data?->decision['automation']['score'] ?? 'no automation score') 
 <?php
 
 foreach ($client->sessions()->iterate(search: 'signup') as $session) {
-    echo $session->id . ' ' . $session->latest_decision['verdict'] . PHP_EOL;
+    echo $session->id . ' ' . ($session->latest_decision['automation']['verdict'] ?? '') . PHP_EOL;
 }
 ```
 

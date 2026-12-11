@@ -183,6 +183,102 @@ final class DecisionScoresTest extends TestCase
         self::assertNull($null['data']['decision']['anomaly']);
     }
 
+    private const LEGACY_DECISION_FIELDS = ['verdict', 'risk_score', 'manipulation'];
+
+    private const LEGACY_SESSION_DETAIL_DECISION_FIELDS = ['automation_status', 'risk_score'];
+
+    public function testSplitOnlySessionDetailOmitsLegacyFields(): void
+    {
+        $fixture = FixtureLoader::load('api/sessions/detail-split-only.json');
+        $client = $this->clientReturning($fixture);
+
+        foreach ([
+            $client->sessions()->get(self::SESSION_ID),
+            $client->sessions()->attachClientUser(self::SESSION_ID, 'user_123'),
+        ] as $session) {
+            self::assertNotEmpty($session->previous_decisions);
+            foreach ([$session->decision, ...$session->previous_decisions] as $decision) {
+                foreach (self::LEGACY_SESSION_DETAIL_DECISION_FIELDS as $field) {
+                    self::assertArrayNotHasKey($field, $decision);
+                }
+                self::assertIsArray($decision['automation']);
+                self::assertIsArray($decision['anomaly']);
+            }
+            self::assertSame(['verdict' => 'bot', 'score' => 94], $session->decision['automation']);
+            self::assertSame('tampering', $session->decision['anomaly']['device']['reasons'][0]['key']);
+            self::assertSame($fixture['data']['decision'], $session->toArray()['decision']);
+            self::assertSame($fixture['data']['previous_decisions'], $session->toArray()['previous_decisions']);
+        }
+    }
+
+    public function testSplitOnlySessionListOmitsLegacyFields(): void
+    {
+        $fixture = FixtureLoader::load('api/sessions/list-split-only.json');
+        $fixture['pagination']['has_more'] = false;
+        $client = $this->clientReturning($fixture);
+
+        $decisions = [$client->sessions()->list()->items[0]->latest_decision];
+        foreach ($client->sessions()->iterate() as $session) {
+            $decisions[] = $session->latest_decision;
+        }
+
+        self::assertCount(2, $decisions);
+        foreach ($decisions as $decision) {
+            foreach (self::LEGACY_DECISION_FIELDS as $field) {
+                self::assertArrayNotHasKey($field, $decision);
+            }
+            self::assertSame(['verdict' => 'human', 'score' => 9], $decision['automation']);
+            self::assertSame('clean', $decision['anomaly']['level']);
+            self::assertSame($fixture['data'][0]['latest_decision'], $decision);
+        }
+    }
+
+    public function testSplitOnlyFingerprintActivityOmitsLegacyFields(): void
+    {
+        $fixture = FixtureLoader::load('api/fingerprints/detail.json');
+        foreach ($fixture['data']['activity']['sessions'] as $index => $session) {
+            $decision = array_diff_key($session['decision'], array_flip(self::LEGACY_DECISION_FIELDS));
+            $fixture['data']['activity']['sessions'][$index]['decision'] = $decision + [
+                'automation' => self::AUTOMATION,
+                'anomaly' => self::ANOMALY,
+            ];
+        }
+
+        $fingerprint = $this->clientReturning($fixture)->fingerprints()->get(self::VISITOR_ID);
+        self::assertNotEmpty($fingerprint->activity['sessions']);
+        foreach ($fingerprint->activity['sessions'] as $session) {
+            foreach (self::LEGACY_DECISION_FIELDS as $field) {
+                self::assertArrayNotHasKey($field, $session['decision']);
+            }
+            self::assertSame(self::AUTOMATION, $session['decision']['automation']);
+            self::assertSame(self::ANOMALY, $session['decision']['anomaly']);
+        }
+        self::assertSame($fixture['data']['activity'], $fingerprint->toArray()['activity']);
+    }
+
+    public function testSplitOnlyWebhookSessionResultOmitsLegacyFields(): void
+    {
+        $event = $this->sessionResultEvent(['automation' => self::AUTOMATION, 'anomaly' => self::ANOMALY]);
+        $event['data']['decision'] = array_diff_key(
+            $event['data']['decision'],
+            array_flip(['verdict', 'risk_score', 'score', 'manipulation']),
+        );
+        $fixture = FixtureLoader::load('webhooks/signature.json');
+        $rawBody = json_encode($event, JSON_THROW_ON_ERROR);
+        $signature = hash_hmac('sha256', $fixture['timestamp'] . '.' . $rawBody, $fixture['secret']);
+
+        $parsed = Webhooks::verifyAndParseWebhookEvent(
+            $fixture['secret'],
+            $fixture['timestamp'],
+            $rawBody,
+            $signature,
+            nowSeconds: $fixture['now_seconds'],
+        );
+
+        self::assertSame(['automation' => self::AUTOMATION, 'anomaly' => self::ANOMALY], $parsed['data']['decision']);
+        self::assertSame($event, $parsed);
+    }
+
     /**
      * @param array<string, mixed> $scores
      * @return array<string, mixed>
