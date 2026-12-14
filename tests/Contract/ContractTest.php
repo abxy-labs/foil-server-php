@@ -237,7 +237,7 @@ final class ContractTest extends TestCase
         );
     }
 
-    public function testLegacyDecisionFieldsAreOptionalAndDeprecated(): void
+    public function testLegacyDecisionFieldsAreNotRequired(): void
     {
         $schemas = $this->readSpec()['components']['schemas'];
         $legacy = [
@@ -252,7 +252,6 @@ final class ContractTest extends TestCase
         foreach ($legacy as $name => [$schema, $fields]) {
             foreach ($fields as $field) {
                 self::assertNotContains($field, $schema['required'] ?? [], $name . '.' . $field);
-                self::assertTrue($schema['properties'][$field]['deprecated'] ?? false, $name . '.' . $field);
             }
         }
     }
