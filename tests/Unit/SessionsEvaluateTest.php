@@ -135,7 +135,7 @@ final class SessionsEvaluateTest extends TestCase
 
         self::assertSame('verified', $evaluation->web_bot_auth['status'] ?? null);
         self::assertSame('automation', $evaluation->attribution['labels'][0]['value'] ?? null);
-        self::assertCount(5, $evaluation->highlights);
+        self::assertCount(4, $evaluation->highlights);
         self::assertSame('high_risk', $evaluation->runtime_integrity['tampering'] ?? null);
         self::assertSame('203.0.113.9', $evaluation->network['ip_address'] ?? null);
         self::assertSame('match', $evaluation->connection_fingerprint['user_agent_alignment'] ?? null);
