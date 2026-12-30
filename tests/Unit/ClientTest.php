@@ -450,6 +450,26 @@ final class ClientTest extends TestCase
         self::assertSame($rotateKeyFixture['data']['id'], $client->organizations()->apiKeys()->rotate('org_56789abcdefghjkmnpqrstvwxy', 'key_6789abcdefghjkmnpqrstvwxyz')->id);
     }
 
+    public function testPreservesEmptyExactFilters(): void
+    {
+        $factory = new Psr17Factory();
+        foreach (['clientUserId' => 'client_user_id', 'clientSessionId' => 'client_session_id', 'clientApplicationId' => 'client_application_id'] as $argument => $field) {
+            $query = null;
+            $client = new Client(
+                secretKey: 'sk_live_test',
+                httpClient: new TestHttpClient(static function (RequestInterface $request) use (&$query) {
+                    $query = $request->getUri()->getQuery();
+
+                    return JsonResponse::create(['data' => [], 'pagination' => ['limit' => 1, 'has_more' => false]]);
+                }),
+                requestFactory: $factory,
+                streamFactory: $factory,
+            );
+            $client->sessions()->list(...[$argument => '']);
+            self::assertSame($field . '=', $query);
+        }
+    }
+
     public function testApiKeyIpLimitsExpiryAndClientTarget(): void
     {
         $limits = ['allowed_ips' => ['203.0.113.0/24'], 'expires_at' => '2027-06-30T00:00:00.000Z'];

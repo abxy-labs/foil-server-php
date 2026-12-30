@@ -199,7 +199,7 @@ final class HttpClient
         $url = rtrim($this->baseUrl, '/') . $path;
         $compacted = [];
         foreach ($query as $key => $value) {
-            if ($value === null || $value === '') {
+            if ($value === null) {
                 continue;
             }
 
