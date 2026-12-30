@@ -134,7 +134,20 @@ echo $updated->name;
 ```php
 <?php
 
-$created = $client->organizations()->apiKeys()->create('org_0123456789abcdefghjkmnpqrs', name: 'Production', type: 'secret', environment: 'live');
+$created = $client->organizations()->apiKeys()->create(
+    'org_0123456789abcdefghjkmnpqrs',
+    name: 'Production',
+    type: 'secret',
+    environment: 'live',
+    scopes: ['sessions:list', 'sessions:read'],
+    allowed_ips: ['203.0.113.0/24'],
+    expires_at: '2027-06-30T00:00:00Z',
+);
+
+// Remove the limits: the key works from any address and doesn't expire.
+$client->organizations()->apiKeys()->update('org_0123456789abcdefghjkmnpqrs', $created->id, allowed_ips: []);
+$client->organizations()->apiKeys()->clearExpiresAt('org_0123456789abcdefghjkmnpqrs', $created->id);
+
 $client->organizations()->apiKeys()->revoke('org_0123456789abcdefghjkmnpqrs', $created->id);
 ```
 

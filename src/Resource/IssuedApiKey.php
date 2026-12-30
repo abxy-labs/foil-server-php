@@ -9,6 +9,7 @@ final class IssuedApiKey extends ApiKey
     /**
      * @param array<int, string>|null $allowed_origins
      * @param array<int, string>|null $scopes
+     * @param array<int, string>|null $allowed_ips
      */
     public function __construct(
         string $object,
@@ -28,6 +29,9 @@ final class IssuedApiKey extends ApiKey
         ?string $revoked_at,
         ?string $grace_expires_at,
         public readonly string $revealed_key,
+        ?string $client_target = null,
+        ?array $allowed_ips = null,
+        ?string $expires_at = null,
     ) {
         parent::__construct(
             $object,
@@ -46,6 +50,9 @@ final class IssuedApiKey extends ApiKey
             $rotated_at,
             $revoked_at,
             $grace_expires_at,
+            $client_target,
+            $allowed_ips,
+            $expires_at,
         );
     }
 
@@ -72,6 +79,9 @@ final class IssuedApiKey extends ApiKey
             isset($data['revoked_at']) ? (string) $data['revoked_at'] : null,
             isset($data['grace_expires_at']) ? (string) $data['grace_expires_at'] : null,
             (string) $data['revealed_key'],
+            isset($data['client_target']) ? (string) $data['client_target'] : null,
+            isset($data['allowed_ips']) ? array_map(static fn (mixed $value): string => (string) $value, (array) $data['allowed_ips']) : null,
+            isset($data['expires_at']) ? (string) $data['expires_at'] : null,
         );
     }
 

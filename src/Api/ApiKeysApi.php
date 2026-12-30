@@ -16,6 +16,8 @@ final class ApiKeysApi
     /**
      * @param array<int, string>|null $allowed_origins
      * @param array<int, string>|null $scopes
+     * @param array<int, string>|null $allowed_ips Secret keys only. Up to 100 IP addresses or CIDR ranges.
+     * @param string|null $expires_at Secret keys only. A future RFC 3339 time with a time zone.
      */
     public function create(
         string $organizationId,
@@ -24,6 +26,9 @@ final class ApiKeysApi
         ?string $environment = null,
         ?array $allowed_origins = null,
         ?array $scopes = null,
+        ?string $client_target = null,
+        ?array $allowed_ips = null,
+        ?string $expires_at = null,
     ): IssuedApiKey {
         $response = $this->http->requestJson(
             'POST',
@@ -33,8 +38,11 @@ final class ApiKeysApi
                 'name' => $name,
                 'type' => $type,
                 'environment' => $environment,
+                'client_target' => $client_target,
                 'allowed_origins' => $allowed_origins,
                 'scopes' => $scopes,
+                'allowed_ips' => $allowed_ips,
+                'expires_at' => $expires_at,
             ]),
         );
 
@@ -68,8 +76,12 @@ final class ApiKeysApi
     }
 
     /**
+     * Arguments left null are unchanged. Pass `allowed_ips: []` to let a secret key work from any
+     * address, and use clearExpiresAt() to remove its expiry.
+     *
      * @param array<int, string>|null $allowed_origins
      * @param array<int, string>|null $scopes
+     * @param array<int, string>|null $allowed_ips
      */
     public function update(
         string $organizationId,
@@ -77,6 +89,8 @@ final class ApiKeysApi
         ?string $name = null,
         ?array $allowed_origins = null,
         ?array $scopes = null,
+        ?array $allowed_ips = null,
+        ?string $expires_at = null,
     ): ApiKey {
         $response = $this->http->requestJson(
             'PATCH',
@@ -86,7 +100,20 @@ final class ApiKeysApi
                 'name' => $name,
                 'allowed_origins' => $allowed_origins,
                 'scopes' => $scopes,
+                'allowed_ips' => $allowed_ips,
+                'expires_at' => $expires_at,
             ]),
+        );
+        return ApiKey::fromArray((array) $response['data']);
+    }
+
+    public function clearExpiresAt(string $organizationId, string $keyId): ApiKey
+    {
+        $response = $this->http->requestJson(
+            'PATCH',
+            '/v1/organizations/' . rawurlencode($organizationId) . '/api-keys/' . rawurlencode($keyId),
+            [],
+            ['expires_at' => null],
         );
         return ApiKey::fromArray((array) $response['data']);
     }
