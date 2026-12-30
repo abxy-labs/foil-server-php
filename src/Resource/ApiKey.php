@@ -9,6 +9,8 @@ class ApiKey
     /**
      * @param array<int, string>|null $allowed_origins
      * @param array<int, string>|null $scopes
+     * @param array<int, string>|null $allowed_ips Null when the key works from any address.
+     * @param string|null $expires_at Null when the key doesn't expire.
      */
     public function __construct(
         public readonly string $object,
@@ -27,6 +29,9 @@ class ApiKey
         public readonly ?string $rotated_at,
         public readonly ?string $revoked_at,
         public readonly ?string $grace_expires_at,
+        public readonly ?string $client_target = null,
+        public readonly ?array $allowed_ips = null,
+        public readonly ?string $expires_at = null,
     ) {
     }
 
@@ -52,6 +57,9 @@ class ApiKey
             isset($data['rotated_at']) ? (string) $data['rotated_at'] : null,
             isset($data['revoked_at']) ? (string) $data['revoked_at'] : null,
             isset($data['grace_expires_at']) ? (string) $data['grace_expires_at'] : null,
+            isset($data['client_target']) ? (string) $data['client_target'] : null,
+            isset($data['allowed_ips']) ? array_map(static fn (mixed $value): string => (string) $value, (array) $data['allowed_ips']) : null,
+            isset($data['expires_at']) ? (string) $data['expires_at'] : null,
         );
     }
 
@@ -77,6 +85,9 @@ class ApiKey
             'rotated_at' => $this->rotated_at,
             'revoked_at' => $this->revoked_at,
             'grace_expires_at' => $this->grace_expires_at,
+            'client_target' => $this->client_target,
+            'allowed_ips' => $this->allowed_ips,
+            'expires_at' => $this->expires_at,
         ];
     }
 }

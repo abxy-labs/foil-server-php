@@ -450,6 +450,46 @@ final class ClientTest extends TestCase
         self::assertSame($rotateKeyFixture['data']['id'], $client->organizations()->apiKeys()->rotate('org_56789abcdefghjkmnpqrstvwxy', 'key_6789abcdefghjkmnpqrstvwxyz')->id);
     }
 
+    public function testApiKeyIpLimitsExpiryAndClientTarget(): void
+    {
+        $limits = ['allowed_ips' => ['203.0.113.0/24'], 'expires_at' => '2027-06-30T00:00:00.000Z'];
+        $data = ['client_target' => 'native-ios'] + $limits + FixtureLoader::load('api/organizations/api-key-create.json')['data'];
+        $bodies = [];
+        $factory = new Psr17Factory();
+        $client = new Client(
+            secretKey: 'sk_live_test',
+            httpClient: new TestHttpClient(static function (RequestInterface $request) use (&$bodies, $data) {
+                $bodies[] = json_decode((string) $request->getBody(), true, 512, JSON_THROW_ON_ERROR);
+
+                return JsonResponse::create(['data' => $data]);
+            }),
+            requestFactory: $factory,
+            streamFactory: $factory,
+        );
+        $keys = $client->organizations()->apiKeys();
+
+        $issued = $keys->create('org', name: 'Backend', type: 'secret', scopes: ['*'], allowed_ips: $limits['allowed_ips'], expires_at: $limits['expires_at']);
+        $keys->create('org', name: 'App', type: 'publishable', client_target: 'native-ios');
+        $updated = $keys->update('org', 'key', allowed_ips: $limits['allowed_ips'], expires_at: $limits['expires_at']);
+        $keys->update('org', 'key', allowed_ips: []);
+        $keys->clearExpiresAt('org', 'key');
+
+        foreach ([$issued, $updated] as $key) {
+            self::assertSame('native-ios', $key->client_target);
+            self::assertSame($limits['allowed_ips'], $key->allowed_ips);
+            self::assertSame($limits['expires_at'], $key->expires_at);
+            self::assertSame($limits['allowed_ips'], $key->toArray()['allowed_ips']);
+        }
+        self::assertSame($data['revealed_key'], $issued->revealed_key);
+        self::assertSame([
+            ['name' => 'Backend', 'type' => 'secret', 'scopes' => ['*']] + $limits,
+            ['name' => 'App', 'type' => 'publishable', 'client_target' => 'native-ios'],
+            $limits,
+            ['allowed_ips' => []],
+            ['expires_at' => null],
+        ], $bodies);
+    }
+
     public function testWebhooksUseEventHistoryEndpoints(): void
     {
         $delivery = [
